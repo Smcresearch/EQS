@@ -41,10 +41,11 @@ function header() {
   const ex = cur.mtd - cur.bench_mtd['Nifty 500'];
   const p = $('h-mtd');
   const v = x => `<b class="${cls(x)}">${sp(x, 2)}</b>`;  // each number coloured by its own sign
-  p.innerHTML = `<span class="pl">${mlabel(last.month)} MTD</span> Strategy ${v(cur.mtd)}
+  p.innerHTML = cur.buy_day  // live position: show only the return since the actual buy
+    ? `<span class="pl">Since ${cur.buy_day.slice(5)} open buy</span> ${v(cur.since_buy_port)} <span class="sep">·</span> after cost ${v(cur.since_buy_net)}`
+    : `<span class="pl">${mlabel(last.month)} MTD</span> Strategy ${v(cur.mtd)}
     <span class="sep">·</span> Nifty 500 ${v(cur.bench_mtd['Nifty 500'])}
-    <span class="sep">·</span> Excess ${v(ex)}`
-    + (cur.buy_day ? ` <span class="sep">·</span> Since ${cur.buy_day.slice(5)} open buy ${v(cur.since_buy_net)}` : '');
+    <span class="sep">·</span> Excess ${v(ex)}`;
   p.className = 'pill';
   const b = D.metrics['Nifty 500'];
   const grow = cum(D.strategy).at(-1) * (1 + cur.mtd_net), growB = cum(N500).at(-1) * (1 + cur.bench_mtd['Nifty 500']);
@@ -259,18 +260,20 @@ function live() {
   const amt = invested(), w = 1 / cur.holdings.length;
   let spent = 0;
   const hs = [...cur.holdings].sort((a, b) => a.rank - b.rank);
-  $('t-live').innerHTML = '<tr><th>#</th><th>Stock</th><th>Sector</th><th class="n">Rank</th><th>Status</th><th class="n">Weight</th><th class="n">Price</th><th class="n">MTD</th>' + (cur.buy_px ? '<th class="n">Buy (open)</th><th class="n">Since buy</th>' : '') + '<th class="n">Qty</th><th class="n">Amount</th></tr>' +
+  $('t-live').innerHTML = '<tr><th>#</th><th>Stock</th><th>Sector</th><th class="n">Rank</th><th>Status</th><th class="n">Weight</th><th class="n">Price</th>' + (cur.buy_px ? '<th class="n">Buy (open)</th><th class="n">Since buy</th>' : '<th class="n">MTD</th>') + '<th class="n">Qty</th><th class="n">Amount</th></tr>' +
     hs.map((h, i) => { const p = cur.price[h.sym], q = Math.floor(amt * w / p); spent += q * p;
       return `<tr><td class="dim">${i + 1}</td><td><b>${h.sym}</b><br><span class="dim">${h.name}</span></td><td>${h.sector}</td><td class="n">${h.rank}</td>
         <td>${tag(h.status)}</td><td class="n">${pct(w, 2)}</td><td class="n">${p.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
-        <td class="n ${cls(h.ret)}">${sp(h.ret, 2)}</td>${cur.buy_px ? `<td class="n">${cur.buy_px[h.sym].toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td><td class="n ${cls(cur.since_buy[h.sym])}">${sp(cur.since_buy[h.sym], 2)}</td>` : ''}<td class="n">${q.toLocaleString('en-IN')}</td><td class="n">${inr(q * p)}</td></tr>`; }).join('');
-  $('live-tot').innerHTML = `<span>Total invested<b>${inr(spent)}</b></span><span>Cash left<b>${inr(amt - spent)}</b></span>
-    <span>Portfolio MTD<b class="${cls(cur.mtd)}">${sp(cur.mtd, 2)}</b></span><span>After this month's cost<b class="${cls(cur.mtd_net)}">${sp(cur.mtd_net, 2)}</b></span>`
-    + (cur.buy_day ? `<span>Bought at ${cur.buy_day} open<b class="${cls(cur.since_buy_port)}">${sp(cur.since_buy_port, 2)}</b></span><span>After 0.3% buy cost<b class="${cls(cur.since_buy_net)}">${sp(cur.since_buy_net, 2)}</b></span>` : '');
-  $('live-note').textContent = `Picked at the ${mlabel(cur.signal)} month-end, held from the ${cur.held_from} close. Prices: close of ${cur.asof} (dividend-adjusted for MTD). Qty rounds down to whole shares at that price.` + (cur.buy_day ? ` "Since buy" = bought at the ${cur.buy_day} open, valued at the ${cur.asof} close (price, not dividend-adjusted).` : '');
+        ${cur.buy_px ? `<td class="n">${cur.buy_px[h.sym].toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td><td class="n ${cls(cur.since_buy[h.sym])}">${sp(cur.since_buy[h.sym], 2)}</td>` : `<td class="n ${cls(h.ret)}">${sp(h.ret, 2)}</td>`}<td class="n">${q.toLocaleString('en-IN')}</td><td class="n">${inr(q * p)}</td></tr>`; }).join('');
+  $('live-tot').innerHTML = `<span>Total invested<b>${inr(spent)}</b></span><span>Cash left<b>${inr(amt - spent)}</b></span>`
+    + (cur.buy_day ? `<span>Bought at ${cur.buy_day} open<b class="${cls(cur.since_buy_port)}">${sp(cur.since_buy_port, 2)}</b></span><span>After 0.3% buy cost<b class="${cls(cur.since_buy_net)}">${sp(cur.since_buy_net, 2)}</b></span>`
+      : `<span>Portfolio MTD<b class="${cls(cur.mtd)}">${sp(cur.mtd, 2)}</b></span><span>After this month's cost<b class="${cls(cur.mtd_net)}">${sp(cur.mtd_net, 2)}</b></span>`);
+  $('live-note').textContent = `Picked at the ${mlabel(cur.signal)} month-end, held from the ${cur.held_from} close. Prices: close of ${cur.asof}. Qty rounds down to whole shares at that price.` + (cur.buy_day ? ` "Since buy" = bought at the ${cur.buy_day} open, valued at the ${cur.asof} close (price, not dividend-adjusted). Nifty bars: from the ${cur.held_from} close (index has no open price).` : '');
   $('live-asof').textContent = `${cur.held_from} → ${cur.asof}`;
-  const c = colors(), lb = ['Strategy (gross)', 'Strategy (net)', ...BN], vals = [cur.mtd, cur.mtd_net, ...BN.map(n => cur.bench_mtd[n])];
-  mk('c-mtd', { type: 'bar', data: { labels: lb, datasets: [{ label: 'Month to date', data: vals, backgroundColor: [c.s, c.s + 'aa', c.n50, c.n500, c.bse], borderRadius: 5 }] },
+  const sb = !!cur.buy_day;
+  $('mtd-h').textContent = sb ? `Since ${cur.buy_day} buy` : 'Month to Date';
+  const c = colors(), lb = ['Strategy (gross)', 'Strategy (net)', ...BN], vals = [sb ? cur.since_buy_port : cur.mtd, sb ? cur.since_buy_net : cur.mtd_net, ...BN.map(n => cur.bench_mtd[n])];
+  mk('c-mtd', { type: 'bar', data: { labels: lb, datasets: [{ label: sb ? 'Since buy' : 'Month to date', data: vals, backgroundColor: [c.s, c.s + 'aa', c.n50, c.n500, c.bse], borderRadius: 5 }] },
     options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: tipPct(2) } } }, scales: { y: pctAxis(), x: { grid: { display: false } } } } });
 }
 function changes() {
