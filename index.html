@@ -7,7 +7,7 @@
   <meta name="description" content="Backtest and live portfolio of two momentum strategies (Top 3 and Top 15) on 12-1 momentum, 52-week high and ROCE.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Roboto+Mono:wght@400;500;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <div id="modal" class="modal" hidden>
@@ -41,6 +41,7 @@
     <button class="tab" data-p="metrics">Performance Metrics</button>
     <button class="tab" data-p="churn">Churning Analysis</button>
     <button class="tab" data-p="live">Live Portfolio</button>
+    <button class="tab" data-p="compare">Compare</button>
     <button class="tab" data-p="changes">Portfolio Changes</button>
     <button class="tab" data-p="method">Methodology</button>
   </nav>
@@ -116,13 +117,31 @@
   <!-- LIVE -->
   <section class="panel" id="p-live">
     <div class="grid">
-      <div class="card s8"><div class="card-h"><h3>Current Holdings</h3>
+      <div class="card s8"><div class="card-h"><h3>Today</h3><span id="today-asof"></span></div>
+        <div class="today" id="today"></div></div>
+      <div class="card s4 countdown"><div class="card-h"><h3>Next Rebalance</h3><span id="rb-date"></span></div>
+        <div id="rebal"></div></div>
+      <div class="card s8"><div class="card-h"><h3>Since Buy, Day by Day</h3><span>Portfolio vs indices, from the buy-day open</span></div>
+        <div class="chart"><canvas id="c-daily"></canvas></div></div>
+      <div class="card s4"><div class="card-h"><h3 id="mtd-h">Month to Date</h3><span id="live-asof"></span></div>
+        <div class="chart"><canvas id="c-mtd"></canvas></div></div>
+      <div class="card s12"><div class="card-h"><h3>Current Holdings</h3>
         <label class="inv">Invest ₹ <input id="inv" type="number" min="0" step="10000" value="1000000"></label></div>
         <div class="tbl-wrap"><table id="t-live"></table></div>
         <div class="totals" id="live-tot"></div>
         <p class="note" id="live-note"></p></div>
-      <div class="card s4"><div class="card-h"><h3 id="mtd-h">Month to Date</h3><span id="live-asof"></span></div>
-        <div class="chart"><canvas id="c-mtd"></canvas></div></div>
+    </div>
+  </section>
+
+  <!-- COMPARE -->
+  <section class="panel" id="p-compare">
+    <div class="grid">
+      <div class="card s12"><div class="card-h"><h3>Top 3 vs Shield vs Top 15</h3>
+        <div class="seg" id="cmp-scale"><button class="on" data-v="logarithmic">Log</button><button data-v="linear">Linear</button></div></div>
+        <div class="chart tall"><canvas id="c-compare"></canvas></div></div>
+      <div class="card s12"><div class="card-h"><h3>Side by Side</h3><span id="cmp-span"></span></div>
+        <div class="tbl-wrap"><table id="t-compare"></table></div>
+        <p class="note">Backtest months after 0.3% cost. The live rows are your real position: bought at the open of the first trading day after the pick.</p></div>
     </div>
   </section>
 
@@ -146,9 +165,9 @@
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<script src="data_top3.js?v=13"></script>
-<script src="data_shield.js?v=13"></script>
-<script src="data.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="data_top3.js?v=14"></script>
+<script src="data_shield.js?v=14"></script>
+<script src="data.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

@@ -74,7 +74,7 @@ function mk(id, cfg) {
     plugins: { legend: { labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true } } } }, cfg.options || {});
   charts[id] = new Chart($(id), cfg);
 }
-const pctAxis = (extra = {}) => Object.assign({ ticks: { callback: v => (v * 100).toFixed(0) + '%' }, grid: { color: colors().grid } }, extra);
+const pctAxis = (extra = {}) => Object.assign({ ticks: { callback: function (v) { const r = this.max - this.min; return (v * 100).toFixed(r < .1 ? 1 : 0) + '%'; } }, grid: { color: colors().grid } }, extra);
 const tipPct = d => ctx => `${ctx.dataset.label}: ${sp(ctx.parsed.y, d)}`;
 
 /* ---------- overview ---------- */
@@ -261,10 +261,10 @@ function live() {
   const amt = invested(), w = 1 / cur.holdings.length;
   let spent = 0;
   const hs = [...cur.holdings].sort((a, b) => a.rank - b.rank);
-  $('t-live').innerHTML = '<tr><th>#</th><th>Stock</th><th>Sector</th><th class="n">Rank</th><th>Status</th><th class="n">Weight</th><th class="n">Price</th>' + (cur.buy_px ? '<th class="n">Buy (open)</th><th class="n">Since buy</th>' : '<th class="n">MTD</th>') + '<th class="n">Qty</th><th class="n">Amount</th></tr>' +
+  $('t-live').innerHTML = '<tr><th class="hs">#</th><th>Stock</th><th class="hs">Sector</th><th class="n">Rank</th><th>Status</th><th class="n hs">Weight</th><th class="n">Price</th>' + (cur.buy_px ? '<th class="n">Buy (open)</th><th class="n">Since buy</th>' : '<th class="n">MTD</th>') + '<th class="n">Qty</th><th class="n">Amount</th></tr>' +
     hs.map((h, i) => { const p = cur.price[h.sym], q = Math.floor(amt * w / p); spent += q * p;
-      return `<tr><td class="dim">${i + 1}</td><td><b>${h.sym}</b><br><span class="dim">${h.name}</span></td><td>${h.sector}</td><td class="n">${h.rank}</td>
-        <td>${tag(h.status)}</td><td class="n">${pct(w, 2)}</td><td class="n">${p.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
+      return `<tr><td class="dim hs">${i + 1}</td><td><b>${h.sym}</b><br><span class="dim">${h.name}</span></td><td class="hs">${h.sector}</td><td class="n">${h.rank}</td>
+        <td>${tag(h.status)}</td><td class="n hs">${pct(w, 2)}</td><td class="n">${p.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
         ${cur.buy_px ? `<td class="n">${cur.buy_px[h.sym].toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td><td class="n ${cls(cur.since_buy[h.sym])}">${sp(cur.since_buy[h.sym], 2)}</td>` : `<td class="n ${cls(h.ret)}">${sp(h.ret, 2)}</td>`}<td class="n">${q.toLocaleString('en-IN')}</td><td class="n">${inr(q * p)}</td></tr>`; }).join('');
   $('live-tot').innerHTML = `<span>Total invested<b>${inr(spent)}</b></span><span>Cash left<b>${inr(amt - spent)}</b></span>`
     + (cur.buy_day ? `<span>Bought at ${cur.buy_day} open<b class="${cls(cur.since_buy_port)}">${sp(cur.since_buy_port, 2)}</b></span><span>After 0.3% buy cost<b class="${cls(cur.since_buy_net)}">${sp(cur.since_buy_net, 2)}</b></span>`
@@ -290,6 +290,69 @@ function changes() {
         <td class="n">${q.toLocaleString('en-IN')}</td><td class="n">${inr(q * p)}</td></tr>`; }).join('') +
     sold.map(r => `<tr><td class="neg">▼</td><td><b>${r.sym}</b></td><td>${r.sector}</td><td>${tag('Sold')}</td><td class="n">${r.rank ?? 'out'}</td>
       <td class="n">0.00%</td><td class="n dim">${pct(w, 2)}</td><td class="n dim">—</td><td class="n dim">—</td><td class="n dim">—</td></tr>`).join('');
+}
+
+/* ---------- live: today box, daily since-buy chart, rebalance countdown ---------- */
+const dlabel = d => d === 'open' ? 'Buy (open)' : +d.slice(8) + ' ' + MON[+d.slice(5, 7) - 1];
+const dayChg = a => a.length > 1 ? (1 + a.at(-1)) / (1 + a.at(-2)) - 1 : null;
+function today() {
+  const d = cur.daily;
+  $('today-asof').textContent = `${cur.asof} close · updated ${D.built}`;
+  if (!d) { $('today').innerHTML = '<p class="note">No trading day since the pick yet: the position is bought at the next open.</p>'; return; }
+  const box = (name, day, sub, big) => `<div class="t-box${big ? ' big' : ''}"><small>${name}</small><b class="${cls(day)}">${sp(day, 2)}</b><span>${sub}</span></div>`;
+  $('today').innerHTML = box('Portfolio today', dayChg(d.port), `since buy <b class="${cls(cur.since_buy_net)}">${sp(cur.since_buy_net, 2)}</b> after cost`, true)
+    + Object.keys(d.stocks).map(z => box(z, dayChg(d.stocks[z]), `₹${cur.price[z].toLocaleString('en-IN', { maximumFractionDigits: 2 })} · since buy <b class="${cls(cur.since_buy[z])}">${sp(cur.since_buy[z], 1)}</b>`)).join('')
+    + Object.keys(d.bench).map(n => box(n, dayChg(d.bench[n]), `since buy <b class="${cls(d.bench[n].at(-1))}">${sp(d.bench[n].at(-1), 1)}</b>`)).join('');
+}
+function daily() {
+  const d = cur.daily; if (!d) return;
+  const c = colors();
+  const ds = [{ label: 'Portfolio', data: d.port, borderColor: c.s, backgroundColor: c.s + '22', fill: true, borderWidth: 2.4 }]
+    .concat(Object.keys(d.bench).map(n => ({ label: n, data: d.bench[n], borderColor: bcol(c, n), borderWidth: 1.5, borderDash: [4, 3] })));
+  ds.forEach(x => Object.assign(x, { pointRadius: 2.5, tension: .2 }));
+  mk('c-daily', { type: 'line', data: { labels: d.dates.map(dlabel), datasets: ds },
+    options: { scales: { y: pctAxis(), x: { grid: { display: false } } }, plugins: { tooltip: { callbacks: { label: tipPct(2) } } } } });
+}
+function rebalance() {
+  const a = new Date(cur.asof + 'T00:00:00');
+  let e = new Date(a.getFullYear(), a.getMonth() + 1, 0);  // last day of the month, stepped back to a weekday
+  while (e.getDay() === 0 || e.getDay() === 6) e.setDate(e.getDate() - 1);
+  if (e <= a) { e = new Date(a.getFullYear(), a.getMonth() + 2, 0); while (e.getDay() === 0 || e.getDay() === 6) e.setDate(e.getDate() - 1); }
+  let n = 0; for (const x = new Date(a); x < e;) { x.setDate(x.getDate() + 1); if (x.getDay() % 6) n++; }
+  $('rb-date').textContent = 'month-end close';
+  const hs = [...cur.holdings].sort((x, y) => x.rank - y.rank), B = D.rules.buffer;
+  $('rebal').innerHTML = `<div class="rb-big">${e.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</div>
+    <div class="rb-sub"><b>${n}</b> trading day${n === 1 ? '' : 's'} left after ${cur.asof} · trade 3:00–3:25 pm</div>
+    <table class="rb-t"><tr><th>Held</th><th class="n">Rank at pick</th><th>Sold if</th></tr>${hs.map(h => `<tr><td><b>${h.sym}</b></td>
+      <td class="n ${h.rank > B * .75 ? 'neg' : ''}">${h.rank}</td><td class="dim">rank &gt; ${B}${D.shield ? ' or 2 down months' : ''}</td></tr>`).join('')}</table>
+    <p class="note">Weekends skipped; NSE holidays not counted. Ranks are from the last month-end; the new ranks come with the month-end update.</p>`;
+}
+
+/* ---------- compare all three ---------- */
+let cmpScale = 'logarithmic';
+const SK = [['top3', 'Top 3', '--cyan'], ['shield', '🛡 Shield', '--gold'], ['top15', 'Top 15', '--emerald']];
+function compare() {
+  const c = colors(), A = SK.filter(([k]) => window.DS[k]), b = window.DS.top3.bench['Nifty 500'];
+  const ds = A.map(([k, l, v]) => ({ label: l, data: cum(window.DS[k].strategy), borderColor: css(v), borderWidth: 2.2 }))
+    .concat([{ label: 'Nifty 500 TRI', data: cum(b), borderColor: c.bse, borderDash: [4, 3], borderWidth: 1.5 }]);
+  ds.forEach(x => Object.assign(x, { pointRadius: 0, tension: .15 }));
+  mk('c-compare', { type: 'line', data: { labels: ['Start', ...window.DS.top3.months.map(mlabel)], datasets: ds }, options: {
+    scales: { x: { ticks: { maxTicksLimit: 12 }, grid: { display: false } }, y: { type: cmpScale, ticks: { callback: v => v.toFixed(v < 2 ? 1 : 0) + 'x' }, grid: { color: c.grid } } },
+    plugins: { tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ₹${Math.round(ctx.parsed.y * 1e5).toLocaleString('en-IN')} per ₹1L` } } } } });
+  const X = A.map(([k]) => window.DS[k]), mt = X.map(x => x.metrics.Strategy).concat([window.DS.top3.metrics['Nifty 500']]);
+  $('cmp-span').textContent = window.DS.top3.period;
+  const best = (vals, hi) => { const f = vals.filter(v => v != null); return f.length ? (hi ? Math.max(...f) : Math.min(...f)) : null; };
+  const rows = [['CAGR', 'cagr', pct, 1], ['Max drawdown', 'maxdd', pct, 1], ['Realised Sharpe', 'sharpe', num, 1], ['Sortino', 'sortino', num, 1],
+    ['Calmar', 'calmar', num, 1], ['Volatility', 'vol', pct, 0], ['Positive months', 'win', x => pct(x, 0), 1], ['Months beating Nifty 500', 'beat_months', x => pct(x, 0), 1],
+    ['Best month', 'best', x => sp(x, 1), 1], ['Worst month', 'worst', x => sp(x, 1), 1]];
+  const head = `<tr><th>Metric</th>${A.map(([, l]) => `<th class="n">${l}</th>`).join('')}<th class="n">Nifty 500 TRI</th></tr>`;
+  const body = rows.map(([l, k, f, hi]) => { const v = mt.slice(0, A.length).map(m => m[k]), bv = best(v, hi);
+    return `<tr><td>${l}</td>${mt.map((m, i) => `<td class="n${i < A.length && m[k] === bv ? ' best' : ''}">${f(m[k])}</td>`).join('')}</tr>`; }).join('');
+  const extra = [['Stocks changed / month', X.map(x => num(x.churn.avg_changes, 1)), '—'], ['Cost / year', X.map(x => pct(x.churn.cost_per_year)), '—'],
+    ['Live: since buy (after cost)', X.map(x => x.current.buy_day ? `<span class="${cls(x.current.since_buy_net)}">${sp(x.current.since_buy_net, 2)}</span>` : '—'),
+      X[0].current.bench_since_buy ? sp(X[0].current.bench_since_buy['Nifty 500'], 2) : '—'],
+    ['Live: holdings', X.map(x => x.current.holdings.length + ' stocks'), '—']];
+  $('t-compare').innerHTML = head + body + extra.map(([l, v, b2]) => `<tr class="${l.startsWith('Live') ? 'hl' : ''}"><td>${l}</td>${v.map(x => `<td class="n">${x}</td>`).join('')}<td class="n">${b2}</td></tr>`).join('');
 }
 
 /* ---------- methodology ---------- */
@@ -331,7 +394,7 @@ function method() {
 /* ---------- wiring ---------- */
 // charts are drawn only when their tab is first shown (and again after a theme change), so the page stays light
 const TABS = { overview: [equity, sectors, yearly, beta], heatmap: [heatmap], risk: [drawdown, sharpe, histogram, attribution],
-  churn: [churn], live: [live] };
+  churn: [churn], live: [today, rebalance, daily, live], compare: [compare] };
 const drawn = new Set();
 const activeTab = () => document.querySelector('.tab.active').dataset.p;
 function drawTab(n) { if (drawn.has(n)) return; drawn.add(n); (TABS[n] || []).forEach(f => f()); }
@@ -345,6 +408,7 @@ function openTab(name) {
   const b = document.querySelector(`.tab[data-p="${name}"]`); if (!b) return;
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'p-' + name));
+  document.body.dataset.tab = name;  // phones hide the backtest KPI boxes on the live tab
   drawTab(name);
 }
 $('tabs').onclick = e => { const b = e.target.closest('.tab'); if (b) { openTab(b.dataset.p); history.replaceState(null, '', '#' + b.dataset.p); } };
@@ -353,6 +417,8 @@ $('eq-scale').onclick = e => { const b = e.target.closest('button'); if (!b) ret
   [...$('eq-scale').children].forEach(x => x.classList.toggle('on', x === b)); eqScale = b.dataset.v; equity(); };
 $('hm-mode').onclick = e => { const b = e.target.closest('button'); if (!b) return;
   [...$('hm-mode').children].forEach(x => x.classList.toggle('on', x === b)); hmMode = b.dataset.v; heatmap(); };
+$('cmp-scale').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  [...$('cmp-scale').children].forEach(x => x.classList.toggle('on', x === b)); cmpScale = b.dataset.v; compare(); };
 $('m-close').onclick = () => $('modal').hidden = true;
 $('modal').onclick = e => { if (e.target.id === 'modal') $('modal').hidden = true; };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('modal').hidden = true; });
@@ -371,3 +437,4 @@ let saved = 'dark';
 try { saved = localStorage.getItem('t15-theme') || 'dark'; } catch (e) { /* storage blocked */ }
 setTheme(saved);
 if (location.hash) openTab(location.hash.slice(1));
+else if (matchMedia('(max-width: 600px)').matches) openTab('live');  // phones open on the live position

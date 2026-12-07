@@ -158,3 +158,31 @@ footer { text-align: center; color: var(--muted); font-size: .68rem; margin-top:
   .card { padding: .8rem; }
 }
 #strat a.shield.on { background: linear-gradient(135deg, #fbbf24, #f97316); color: #1c1003; box-shadow: 0 4px 16px rgba(249, 115, 22, .35); }
+
+/* live: today boxes + rebalance countdown */
+.today { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .6rem; }
+.t-box { border: 1px solid var(--border); border-radius: .7rem; padding: .6rem .75rem; background: rgba(127, 127, 127, .04); min-width: 0; }
+.t-box small { display: block; font-size: .62rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-weight: 700; }
+.t-box > b { display: block; font: 700 1.15rem var(--mono); margin: .25rem 0 .15rem; }
+.t-box span { font-size: .66rem; color: var(--slate); font-family: var(--mono); }
+.t-box.big { grid-column: span 2; border-color: rgba(34, 211, 238, .35); background: linear-gradient(135deg, rgba(34, 211, 238, .12), rgba(34, 211, 238, .02)); }
+.t-box.big > b { font-size: 2rem; }
+.rb-big { font: 800 1.5rem var(--mono); color: var(--gold); }
+.rb-sub { font-size: .75rem; color: var(--slate); margin: .3rem 0 .7rem; }
+.rb-t td, .rb-t th { padding: .35rem .4rem; }
+td.best { color: var(--cyan); font-weight: 800; }
+
+/* phones: bottom tab bar, compact tables */
+@media (max-width: 600px) {
+  .tabs { position: fixed; bottom: 0; left: 0; right: 0; margin: 0; z-index: 40; border-radius: 0; border-width: 1px 0 0;
+    backdrop-filter: blur(10px); background: var(--bg-1); padding: .35rem .4rem calc(.35rem + env(safe-area-inset-bottom)); }
+  .tab { padding: .55rem .75rem; font-size: .74rem; }
+  .app { padding-bottom: 5rem; }
+  .hs { display: none; }
+  #h-mtd { width: 100%; white-space: normal; line-height: 1.7; }
+  #strat { width: 100%; } #strat a { flex: 1; text-align: center; padding: .5rem .4rem; }
+  .today { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  td, th { padding: .45rem .4rem; }
+  .grid { gap: .8rem; }
+}
+@media (max-width: 600px) { body[data-tab="live"] .kpis { display: none; } }
