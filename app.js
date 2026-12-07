@@ -43,6 +43,7 @@ function header() {
   const v = x => `<b class="${cls(x)}">${sp(x, 2)}</b>`;  // each number coloured by its own sign
   p.innerHTML = cur.buy_day  // live position: show only the return since the actual buy
     ? `<span class="pl">Since ${cur.buy_day.slice(5)} open buy</span> ${v(cur.since_buy_port)} <span class="sep">·</span> after cost ${v(cur.since_buy_net)}`
+      + (cur.bench_since_buy ? Object.entries(cur.bench_since_buy).map(([k, x]) => ` <span class="sep">·</span> ${k} ${v(x)}`).join('') : '')
     : `<span class="pl">${mlabel(last.month)} MTD</span> Strategy ${v(cur.mtd)}
     <span class="sep">·</span> Nifty 500 ${v(cur.bench_mtd['Nifty 500'])}
     <span class="sep">·</span> Excess ${v(ex)}`;
@@ -268,11 +269,11 @@ function live() {
   $('live-tot').innerHTML = `<span>Total invested<b>${inr(spent)}</b></span><span>Cash left<b>${inr(amt - spent)}</b></span>`
     + (cur.buy_day ? `<span>Bought at ${cur.buy_day} open<b class="${cls(cur.since_buy_port)}">${sp(cur.since_buy_port, 2)}</b></span><span>After 0.3% buy cost<b class="${cls(cur.since_buy_net)}">${sp(cur.since_buy_net, 2)}</b></span>`
       : `<span>Portfolio MTD<b class="${cls(cur.mtd)}">${sp(cur.mtd, 2)}</b></span><span>After this month's cost<b class="${cls(cur.mtd_net)}">${sp(cur.mtd_net, 2)}</b></span>`);
-  $('live-note').textContent = `Picked at the ${mlabel(cur.signal)} month-end, held from the ${cur.held_from} close. Prices: close of ${cur.asof}. Qty rounds down to whole shares at that price.` + (cur.buy_day ? ` "Since buy" = bought at the ${cur.buy_day} open, valued at the ${cur.asof} close (price, not dividend-adjusted). Nifty bars: from the ${cur.held_from} close (index has no open price).` : '');
+  $('live-note').textContent = `Picked at the ${mlabel(cur.signal)} month-end, held from the ${cur.held_from} close. Prices: close of ${cur.asof}. Qty rounds down to whole shares at that price.` + (cur.buy_day ? ` "Since buy" = bought at the ${cur.buy_day} open, valued at the ${cur.asof} close (price, not dividend-adjusted). Index bars: same window, ${cur.buy_day} open to ${cur.asof} close (price indices).` : '');
   $('live-asof').textContent = `${cur.held_from} → ${cur.asof}`;
   const sb = !!cur.buy_day;
   $('mtd-h').textContent = sb ? `Since ${cur.buy_day} buy` : 'Month to Date';
-  const c = colors(), lb = ['Strategy (gross)', 'Strategy (net)', ...BN], vals = [sb ? cur.since_buy_port : cur.mtd, sb ? cur.since_buy_net : cur.mtd_net, ...BN.map(n => cur.bench_mtd[n])];
+  const c = colors(), lb = ['Strategy (gross)', 'Strategy (net)', ...BN], vals = [sb ? cur.since_buy_port : cur.mtd, sb ? cur.since_buy_net : cur.mtd_net, ...BN.map(n => (sb && cur.bench_since_buy ? cur.bench_since_buy : cur.bench_mtd)[n])];
   mk('c-mtd', { type: 'bar', data: { labels: lb, datasets: [{ label: sb ? 'Since buy' : 'Month to date', data: vals, backgroundColor: [c.s, c.s + 'aa', c.n50, c.n500, c.bse], borderRadius: 5 }] },
     options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: tipPct(2) } } }, scales: { y: pctAxis(), x: { grid: { display: false } } } } });
 }
