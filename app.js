@@ -15,6 +15,8 @@ const tag = s => s === 'New' ? '<span class="tag new">NEW</span>' : s === 'Kept 
   : s === 'Sold' ? '<span class="tag out">SOLD</span>' : '<span class="tag kept">KEPT</span>';
 const colors = () => ({ s: css('--cyan'), n50: css('--gold'), n500: css('--violet'), bse: css('--slate'),
   pos: css('--emerald'), neg: css('--rose'), grid: css('--border'), text: css('--slate') });
+const wt = (h, hs) => h.w ?? 1 / hs.length;  // mix carries its own weights; the others are equal weight
+const sleeveTag = h => h.sleeve ? `<br><span class="dim">${h.sleeve}</span>` : '';
 const bcol = (c, n) => ({ 'Nifty 50': c.n50, 'Nifty 500': c.n500, 'BSE 500': c.bse })[n];
 
 /* ---------- derived series ---------- */
@@ -27,14 +29,16 @@ function use(key) {  // switch strategy in place: both data sets are already loa
 
 /* ---------- header + KPIs ---------- */
 function header() {
-  const r = D.rules, t3 = D.key !== 'top15', sh = D.shield;
-  document.title = `EquiQuant · Top ${r.n}${sh ? ' Shield' : ''}`;
-  $('h-strat').textContent = `${sh ? '🛡 ' : ''}Top ${r.n}${sh ? ' Shield' : ''} · Momentum · 52W High · ${t3 ? 'ROCE / ROE' : 'ROCE'} · Buffer ${r.buffer} · Equal weight${sh ? ` · ${sh.strikes}-month loser cooldown ${sh.cool}M` : ''}`;
+  const r = D.rules, t3 = D.key !== 'top15', sh = D.shield, mx = D.mix;
+  document.title = mx ? 'EquiQuant · Mix 50/50' : `EquiQuant · Top ${r.n}${sh ? ' Shield' : ''}`;
+  $('h-strat').textContent = mx ? `⚖ ${pct(mx.w, 0)} 🛡 Shield (whole market) + ${pct(1 - mx.w, 0)} Top 3 Midcap 150 (market-cap rank ${mx.band[0]}–${mx.band[1]}) · 6 places · reset to these weights every month-end`
+    : `${sh ? '🛡 ' : ''}Top ${r.n}${sh ? ' Shield' : ''} · Momentum · 52W High · ${t3 ? 'ROCE / ROE' : 'ROCE'} · Buffer ${r.buffer} · Equal weight${sh ? ` · ${sh.strikes}-month loser cooldown ${sh.cool}M` : ''}`;
   document.querySelectorAll('#strat a').forEach(a => a.classList.toggle('on', a.dataset.s === (D.key || 'top15')));
   document.querySelectorAll('.n-stocks').forEach(e => e.textContent = r.n);
   $('chg-note').textContent = `New: entered the top ${r.n} and bought. Kept: still in the top ${r.n}. Kept (buffer): ranked ${r.n + 1}–${r.buffer}, so held instead of sold. Sold: dropped below rank ${r.buffer}.`
     + (t3 ? ` A new buy that rose more than ${pct(D.spike, 0)} in the last 5 trading days is skipped; the next stock is taken.` : '')
-    + (sh ? ` Shield: a stock that fell in each of the last ${sh.strikes} months is blocked (not held, not bought) for the next ${sh.cool} month-ends.` : '');
+    + (sh ? ` Shield: a stock that fell in each of the last ${sh.strikes} months is blocked (not held, not bought) for the next ${sh.cool} month-ends.` : '')
+    + (mx ? ` Mix: ranks are inside each part's own list (whole market for Shield, mid caps for Midcap 150); the cooldown applies to the Shield part only. A stock picked by both parts gets both weights.` : '');
   $('variants-card').hidden = t3;  // the comparison table is for the Top 15 rule set
   $('h-period').textContent = `Backtest ${D.period} · ${D.months.length} months · cost ${pct(D.rules.cost)} of turnover`;
   $('h-built').textContent = `Prices to ${cur.asof} · built ${D.built}`;
@@ -91,13 +95,13 @@ function equity() {
 }
 function sectors() {
   const s = {};
-  cur.holdings.forEach(h => s[h.sector] = (s[h.sector] || 0) + 1 / cur.holdings.length);
+  cur.holdings.forEach(h => s[h.sector] = (s[h.sector] || 0) + wt(h, cur.holdings));
   const e = Object.entries(s).sort((a, b) => b[1] - a[1]), c = colors();
   const pal = [c.s, c.n500, c.n50, c.pos, c.neg, '#38bdf8', '#a3e635', '#f472b6', '#fb923c', c.bse];
   mk('c-sector', { type: 'doughnut', data: { labels: e.map(x => x[0]), datasets: [{ data: e.map(x => x[1]),
     backgroundColor: e.map((_, i) => pal[i % pal.length]), borderColor: css('--bg-1'), borderWidth: 2 }] },
     options: { cutout: '62%', interaction: { mode: 'nearest' }, plugins: { legend: { position: 'bottom' },
-      tooltip: { callbacks: { label: ctx => `${ctx.label}: ${pct(ctx.parsed, 1)} (${Math.round(ctx.parsed * cur.holdings.length)} stocks)` } } } } });
+      tooltip: { callbacks: { label: ctx => `${ctx.label}: ${pct(ctx.parsed, 1)} (${cur.holdings.filter(h => h.sector === ctx.label).length} stocks)` } } } } });
 }
 function yearly() {
   const c = colors(), ys = Object.keys(D.yearly.Strategy);
@@ -151,8 +155,8 @@ function monthModal(m) {
     <p class="note" style="margin:0 0 .6rem">Picked at the end of ${mlabel(e.signal)}, held during ${mlabel(m)}.</p>
     <div class="tbl-wrap"><table><tr><th>#</th><th>Stock</th><th>Sector</th><th class="n">Rank</th><th>Status</th><th class="n">Weight</th><th class="n">Return</th><th class="n">Contribution</th></tr>
     ${hs.map((h, k) => `<tr><td class="dim">${k + 1}</td><td><b>${h.sym}</b><br><span class="dim">${h.name}</span></td><td>${h.sector}</td>
-      <td class="n">${h.rank}</td><td>${tag(e.first ? 'New' : h.status)}</td><td class="n">${pct(1 / hs.length, 2)}</td>
-      <td class="n ${cls(h.ret)}">${sp(h.ret, 2)}</td><td class="n ${cls(h.ret)}">${sp(h.ret / hs.length, 2)}</td></tr>`).join('')}</table></div>
+      <td class="n">${h.rank}</td><td>${tag(e.first ? 'New' : h.status)}${sleeveTag(h)}</td><td class="n">${pct(wt(h, hs), 2)}</td>
+      <td class="n ${cls(h.ret)}">${sp(h.ret, 2)}</td><td class="n ${cls(h.ret)}">${sp(h.ret * wt(h, hs), 2)}</td></tr>`).join('')}</table></div>
     ${e.removed.length ? `<p class="note" style="margin-top:.8rem"><b>Sold at the start of the month:</b> ${e.removed.map(r => `${r.sym} (rank ${r.rank ?? 'left universe'})`).join(', ')}</p>` : ''}`;
   $('modal').hidden = false;
 }
@@ -197,7 +201,7 @@ function histogram() {
 }
 function attribution() {
   const s = {};
-  hist.slice(0, -1).forEach(e => e.holdings.forEach(h => s[h.sym] = (s[h.sym] || 0) + h.ret / e.holdings.length));
+  hist.slice(0, -1).forEach(e => e.holdings.forEach(h => s[h.sym] = (s[h.sym] || 0) + h.ret * wt(h, e.holdings)));
   const top = Object.entries(s).sort((a, b) => b[1] - a[1]).slice(0, 10), c = colors();
   mk('c-attr', { type: 'bar', data: { labels: top.map(x => x[0]), datasets: [{ label: 'Sum of monthly contributions', data: top.map(x => x[1]),
     backgroundColor: c.pos, borderRadius: 4 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false },
@@ -258,13 +262,13 @@ function churn() {
 /* ---------- live + changes ---------- */
 function invested() { return Math.max(0, +$('inv').value || 0); }
 function live() {
-  const amt = invested(), w = 1 / cur.holdings.length;
+  const amt = invested();
   let spent = 0;
   const hs = [...cur.holdings].sort((a, b) => a.rank - b.rank);
   $('t-live').innerHTML = '<tr><th class="hs">#</th><th>Stock</th><th class="hs">Sector</th><th class="n">Rank</th><th>Status</th><th class="n hs">Weight</th><th class="n">Price</th>' + (cur.buy_px ? '<th class="n">Buy (open)</th><th class="n">Since buy</th>' : '<th class="n">MTD</th>') + '<th class="n">Qty</th><th class="n">Amount</th></tr>' +
-    hs.map((h, i) => { const p = cur.price[h.sym], q = Math.floor(amt * w / p); spent += q * p;
+    hs.map((h, i) => { const p = cur.price[h.sym], w = wt(h, hs), q = Math.floor(amt * w / p); spent += q * p;
       return `<tr><td class="dim hs">${i + 1}</td><td><b>${h.sym}</b><br><span class="dim">${h.name}</span></td><td class="hs">${h.sector}</td><td class="n">${h.rank}</td>
-        <td>${tag(h.status)}</td><td class="n hs">${pct(w, 2)}</td><td class="n">${p.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
+        <td>${tag(h.status)}${sleeveTag(h)}</td><td class="n hs">${pct(w, 2)}</td><td class="n">${p.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
         ${cur.buy_px ? `<td class="n">${cur.buy_px[h.sym].toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td><td class="n ${cls(cur.since_buy[h.sym])}">${sp(cur.since_buy[h.sym], 2)}</td>` : `<td class="n ${cls(h.ret)}">${sp(h.ret, 2)}</td>`}<td class="n">${q.toLocaleString('en-IN')}</td><td class="n">${inr(q * p)}</td></tr>`; }).join('');
   $('live-tot').innerHTML = `<span>Total invested<b>${inr(spent)}</b></span><span>Cash left<b>${inr(amt - spent)}</b></span>`
     + (cur.buy_day ? `<span>Bought at ${cur.buy_day} open<b class="${cls(cur.since_buy_port)}">${sp(cur.since_buy_port, 2)}</b></span><span>After 0.3% buy cost<b class="${cls(cur.since_buy_net)}">${sp(cur.since_buy_net, 2)}</b></span>`
@@ -278,18 +282,18 @@ function live() {
     options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: tipPct(2) } } }, scales: { y: pctAxis(), x: { grid: { display: false } } } } });
 }
 function changes() {
-  const amt = invested(), w = 1 / cur.holdings.length, prev = new Set(cur.prev.map(p => p.sym));
+  const amt = invested(), pw = Object.fromEntries(hist.at(-2).holdings.map(h => [h.sym, wt(h, hist.at(-2).holdings)]));
   const rows = [...cur.holdings].sort((a, b) => ({ New: 0, 'Kept (buffer)': 2, Kept: 1 })[a.status] - ({ New: 0, 'Kept (buffer)': 2, Kept: 1 })[b.status] || a.rank - b.rank);
   const sold = last.removed;
   $('chg-sub').textContent = `${mlabel(hist.at(-2).month)} portfolio → ${mlabel(last.month)} portfolio · ${rows.filter(r => r.status === 'New').length} bought, ${sold.length} sold`;
   const icon = s => s === 'New' ? '🔥' : s === 'Sold' ? '▼' : '↔';
   $('t-changes').innerHTML = '<tr><th>Δ</th><th>Stock</th><th>Sector</th><th>Change</th><th class="n">Rank now</th><th class="n">Weight</th><th class="n">Prev</th><th class="n">Price</th><th class="n">Qty</th><th class="n">Amount</th></tr>' +
-    rows.map(h => { const p = cur.price[h.sym], q = Math.floor(amt * w / p);
-      return `<tr><td>${icon(h.status)}</td><td><b>${h.sym}</b></td><td>${h.sector}</td><td>${tag(h.status)}</td><td class="n">${h.rank}</td>
-        <td class="n">${pct(w, 2)}</td><td class="n dim">${prev.has(h.sym) ? pct(w, 2) : '0.00%'}</td><td class="n">${p.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
+    rows.map(h => { const p = cur.price[h.sym], w = wt(h, rows), q = Math.floor(amt * w / p);
+      return `<tr><td>${icon(h.status)}</td><td><b>${h.sym}</b></td><td>${h.sector}</td><td>${tag(h.status)}${sleeveTag(h)}</td><td class="n">${h.rank}</td>
+        <td class="n">${pct(w, 2)}</td><td class="n dim">${pct(pw[h.sym] ?? 0, 2)}</td><td class="n">${p.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
         <td class="n">${q.toLocaleString('en-IN')}</td><td class="n">${inr(q * p)}</td></tr>`; }).join('') +
     sold.map(r => `<tr><td class="neg">▼</td><td><b>${r.sym}</b></td><td>${r.sector}</td><td>${tag('Sold')}</td><td class="n">${r.rank ?? 'out'}</td>
-      <td class="n">0.00%</td><td class="n dim">${pct(w, 2)}</td><td class="n dim">—</td><td class="n dim">—</td><td class="n dim">—</td></tr>`).join('');
+      <td class="n">0.00%</td><td class="n dim">${pct(pw[r.sym] ?? 0, 2)}</td><td class="n dim">—</td><td class="n dim">—</td><td class="n dim">—</td></tr>`).join('');
 }
 
 /* ---------- live: today box, daily since-buy chart, rebalance countdown ---------- */
@@ -323,14 +327,14 @@ function rebalance() {
   const hs = [...cur.holdings].sort((x, y) => x.rank - y.rank), B = D.rules.buffer;
   $('rebal').innerHTML = `<div class="rb-big">${e.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</div>
     <div class="rb-sub"><b>${n}</b> trading day${n === 1 ? '' : 's'} left after ${cur.asof} · trade 3:00–3:25 pm</div>
-    <table class="rb-t"><tr><th>Held</th><th class="n">Rank at pick</th><th>Sold if</th></tr>${hs.map(h => `<tr><td><b>${h.sym}</b></td>
-      <td class="n ${h.rank > B * .75 ? 'neg' : ''}">${h.rank}</td><td class="dim">rank &gt; ${B}${D.shield ? ' or 2 down months' : ''}</td></tr>`).join('')}</table>
+    <table class="rb-t"><tr><th>Held</th><th class="n">Rank at pick</th><th>Sold if</th></tr>${hs.map(h => `<tr><td><b>${h.sym}</b>${h.sleeve ? `<br><span class="dim" style="font-size:.75em">${h.sleeve}</span>` : ''}</td>
+      <td class="n ${h.rank > B * .75 ? 'neg' : ''}">${h.rank}</td><td class="dim">rank &gt; ${B}${D.shield && (!h.sleeve || h.sleeve.includes('Shield')) ? ' or 2 down months' : ''}</td></tr>`).join('')}</table>
     <p class="note">Weekends skipped; NSE holidays not counted. Ranks are from the last month-end; the new ranks come with the month-end update.</p>`;
 }
 
 /* ---------- compare all three ---------- */
 let cmpScale = 'logarithmic';
-const SK = [['top3', 'Top 3', '--cyan'], ['shield', '🛡 Shield', '--gold'], ['top15', 'Top 15', '--emerald']];
+const SK = [['top3', 'Top 3', '--cyan'], ['shield', '🛡 Shield', '--gold'], ['top15', 'Top 15', '--emerald'], ['mix', '⚖ Mix 50/50', '--violet']];
 function compare() {
   const c = colors(), A = SK.filter(([k]) => window.DS[k]), b = window.DS.top3.bench['Nifty 500'];
   const ds = A.map(([k, l, v]) => ({ label: l, data: cum(window.DS[k].strategy), borderColor: css(v), borderWidth: 2.2 }))
@@ -366,7 +370,11 @@ function method() {
         ? '(screener.in ROCE; <b>ROE for banks and NBFCs</b>; stocks with neither are removed from the list).'
         : '(missing ROCE counts as average).'}</li></ol>
       <p>Each factor is turned into a percentile rank (0–1) within that month's universe and the three are added. The highest total ranks first.</p>
-    <h4>3 · Buy and sell rules</h4><ul><li>Hold <b>${r.n} stocks</b>, equal weight (${pct(1 / r.n, 2)} each).</li>
+    ${D.mix ? `<h4>0 · Two parts in one portfolio</h4><ul><li><b>${pct(D.mix.w, 0)}: Shield</b> on the whole market (the rules below, with the cooldown).</li>
+      <li><b>${pct(1 - D.mix.w, 0)}: Top 3 Midcap 150</b>: the same score and rules without the cooldown, but each month only on stocks ranked ${D.mix.band[0]}–${D.mix.band[1]} by market cap that day (point-in-time market cap; ranks re-computed inside that list).</li>
+      <li>Each part holds 3 stocks: ${pct(D.mix.w / 3, 2)} and ${pct((1 - D.mix.w) / 3, 2)} each. A stock picked by both parts gets both weights, so the portfolio holds 4–6 stocks.</li>
+      <li>Every month-end the whole portfolio is put back to these weights; cost is charged on all of that trading, including money moved between the two parts.</li></ul>` : ''}
+    <h4>3 · Buy and sell rules</h4><ul><li>Hold <b>${r.n} stocks</b>${D.mix ? ' in each part' : ''}, equal weight (${pct(1 / r.n, 2)} each${D.mix ? ' of that part' : ''}).</li>
       <li>A held stock is <b>sold only when it drops below rank ${r.buffer}</b>. Ranks ${r.n + 1}–${r.buffer} are kept (the buffer).</li>
       <li>Empty places are filled with the <b>best-ranked new stocks from the top ${r.n}</b>.</li>
       ${D.key !== 'top15' ? `<li><b>Spike filter:</b> a new buy that rose more than ${pct(D.spike, 0)} in the last 5 trading days is skipped and the next stock is taken (held stocks are not affected).</li>
@@ -382,6 +390,7 @@ function method() {
       <li><b>Ex-ante Sharpe is optimistic.</b> At the pick date the ${D.rules.n} stocks look much better than they turn out (see Risk &amp; Reward).</li>
       ${D.key !== 'top15' ? `<li><b>Timing luck.</b> The same rule traded a few days after month-end gave 23%–55% CAGR; 4 tranches (days 0, 5, 10, 15) about 43%. Realistic: 40–45% a year.</li>
       ${D.shield ? '' : `<li><b>Daily falls are deeper.</b> Month-end max fall is −28.7%, but on daily prices it was −37.5% (Dec 2024 → Apr 2025). Only 3 stocks: one bad stock moves the whole book.</li>`}` : ''}
+      ${D.mix ? `<li><b>Mix: why.</b> In the back-test it gave up return (51.3% vs 60.1% for Shield) for a smaller max fall (−19.5% vs −20.8%) and lower volatility; the two parts often hold different stocks, so they do not fall together as often. The mid-cap list uses an estimated past market cap (today's market cap scaled by price), not the real index list.</li>` : ''}
       ${D.shield ? `<li><b>Shield is experimental.</b> Its edge over plain Top 3 (58.6% vs 56.4% CAGR, −20.8% vs −28.7% max fall) comes mostly from 2022–2023; it did worse than Top 3 in 5 of 11 years, and a 4-month block instead of 3 gave a −40% fall. Track it on paper before using real money.</li>` : ''}
       <li><b>Sectors</b> are today's classification for each stock.</li>
       <li><b>Data:</b> stock prices from the stored daily files and Yahoo Finance; indices from niftyindices.com. October 2026 uses the 30 Oct close.</li></ul>
@@ -431,7 +440,7 @@ $('strat').onclick = e => { const a = e.target.closest('a'); if (!a) return; e.p
   use(a.dataset.s); $('modal').hidden = true; render();
   history.replaceState(null, '', '?s=' + a.dataset.s + location.hash); };
 const s0 = new URLSearchParams(location.search).get('s');
-use(['top15', 'shield'].includes(s0) ? s0 : 'top3');
+use(['top15', 'shield', 'mix'].includes(s0) ? s0 : 'top3');
 header(); metricsTables(); changes(); method();
 let saved = 'dark';
 try { saved = localStorage.getItem('t15-theme') || 'dark'; } catch (e) { /* storage blocked */ }
