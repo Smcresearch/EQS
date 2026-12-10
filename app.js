@@ -30,15 +30,15 @@ function use(key) {  // switch strategy in place: both data sets are already loa
 /* ---------- header + KPIs ---------- */
 function header() {
   const r = D.rules, t3 = D.key !== 'top15', sh = D.shield, mx = D.mix;
-  document.title = mx ? 'EquiQuant · Mix 50/50' : `EquiQuant · Top ${r.n}${sh ? ' Shield' : ''}`;
-  $('h-strat').textContent = mx ? `⚖ ${pct(mx.w, 0)} 🛡 Shield (whole market) + ${pct(1 - mx.w, 0)} Top 3 Midcap 150 (market-cap rank ${mx.band[0]}–${mx.band[1]}) · 6 places · reset to these weights every month-end`
+  document.title = mx ? 'EquiQuant · MOMO 50' : `EquiQuant · Top ${r.n}${sh ? ' Shield' : ''}`;
+  $('h-strat').textContent = mx ? `⚡ MOMO 50 · ${pct(mx.w, 0)} 🛡 Shield (whole market) + ${pct(1 - mx.w, 0)} Top 3 Midcap 150 (market-cap rank ${mx.band[0]}–${mx.band[1]}) · 6 places · reset to these weights every month-end`
     : `${sh ? '🛡 ' : ''}Top ${r.n}${sh ? ' Shield' : ''} · Momentum · 52W High · ${t3 ? 'ROCE / ROE' : 'ROCE'} · Buffer ${r.buffer} · Equal weight${sh ? ` · ${sh.strikes}-month loser cooldown ${sh.cool}M` : ''}`;
   document.querySelectorAll('#strat a').forEach(a => a.classList.toggle('on', a.dataset.s === (D.key || 'top15')));
   document.querySelectorAll('.n-stocks').forEach(e => e.textContent = r.n);
   $('chg-note').textContent = `New: entered the top ${r.n} and bought. Kept: still in the top ${r.n}. Kept (buffer): ranked ${r.n + 1}–${r.buffer}, so held instead of sold. Sold: dropped below rank ${r.buffer}.`
     + (t3 ? ` A new buy that rose more than ${pct(D.spike, 0)} in the last 5 trading days is skipped; the next stock is taken.` : '')
     + (sh ? ` Shield: a stock that fell in each of the last ${sh.strikes} months is blocked (not held, not bought) for the next ${sh.cool} month-ends.` : '')
-    + (mx ? ` Mix: ranks are inside each part's own list (whole market for Shield, mid caps for Midcap 150); the cooldown applies to the Shield part only. A stock picked by both parts gets both weights.` : '');
+    + (mx ? ` MOMO 50: ranks are inside each part's own list (whole market for Shield, mid caps for Midcap 150); the cooldown applies to the Shield part only. A stock picked by both parts gets both weights.` : '');
   $('variants-card').hidden = t3;  // the comparison table is for the Top 15 rule set
   $('h-period').textContent = `Backtest ${D.period} · ${D.months.length} months · cost ${pct(D.rules.cost)} of turnover`;
   $('h-built').textContent = `Prices to ${cur.asof} · built ${D.built}`;
@@ -334,7 +334,7 @@ function rebalance() {
 
 /* ---------- compare all three ---------- */
 let cmpScale = 'logarithmic';
-const SK = [['top3', 'Top 3', '--cyan'], ['shield', '🛡 Shield', '--gold'], ['top15', 'Top 15', '--emerald'], ['mix', '⚖ Mix 50/50', '--violet']];
+const SK = [['top3', 'Top 3', '--cyan'], ['shield', '🛡 Shield', '--gold'], ['top15', 'Top 15', '--emerald'], ['mix', '⚡ MOMO 50', '--violet']];
 function compare() {
   const c = colors(), A = SK.filter(([k]) => window.DS[k]), b = window.DS.top3.bench['Nifty 500'];
   const ds = A.map(([k, l, v]) => ({ label: l, data: cum(window.DS[k].strategy), borderColor: css(v), borderWidth: 2.2 }))
@@ -390,7 +390,7 @@ function method() {
       <li><b>Ex-ante Sharpe is optimistic.</b> At the pick date the ${D.rules.n} stocks look much better than they turn out (see Risk &amp; Reward).</li>
       ${D.key !== 'top15' ? `<li><b>Timing luck.</b> The same rule traded a few days after month-end gave 23%–55% CAGR; 4 tranches (days 0, 5, 10, 15) about 43%. Realistic: 40–45% a year.</li>
       ${D.shield ? '' : `<li><b>Daily falls are deeper.</b> Month-end max fall is −28.7%, but on daily prices it was −37.5% (Dec 2024 → Apr 2025). Only 3 stocks: one bad stock moves the whole book.</li>`}` : ''}
-      ${D.mix ? `<li><b>Mix: why.</b> In the back-test it gave up return (51.3% vs 60.1% for Shield) for a smaller max fall (−19.5% vs −20.8%) and lower volatility; the two parts often hold different stocks, so they do not fall together as often. The mid-cap list uses an estimated past market cap (today's market cap scaled by price), not the real index list.</li>` : ''}
+      ${D.mix ? `<li><b>MOMO 50: why.</b> In the back-test it gave up return (51.3% vs 60.1% for Shield) for a smaller max fall (−19.5% vs −20.8%) and lower volatility; the two parts often hold different stocks, so they do not fall together as often. The mid-cap list uses an estimated past market cap (today's market cap scaled by price), not the real index list.</li>` : ''}
       ${D.shield ? `<li><b>Shield is experimental.</b> Its edge over plain Top 3 (58.6% vs 56.4% CAGR, −20.8% vs −28.7% max fall) comes mostly from 2022–2023; it did worse than Top 3 in 5 of 11 years, and a 4-month block instead of 3 gave a −40% fall. Track it on paper before using real money.</li>` : ''}
       <li><b>Sectors</b> are today's classification for each stock.</li>
       <li><b>Data:</b> stock prices from the stored daily files and Yahoo Finance; indices from niftyindices.com. October 2026 uses the 30 Oct close.</li></ul>
