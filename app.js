@@ -56,7 +56,7 @@ function header() {
   const grow = cum(D.strategy).at(-1) * (1 + cur.mtd_net), growB = cum(N500).at(-1) * (1 + cur.bench_mtd['Nifty 500']);
   const k = [
     ['CAGR', pct(M.cagr), `Nifty 500 ${pct(b.cagr)}`, '--emerald'],
-    ['Max Drawdown', pct(M.maxdd), `month-end · Nifty 500 ${pct(b.maxdd)} (daily closes ${pct(b.maxdd_daily)})`, '--rose'],
+    ['Max Drawdown', pct(M.maxdd), `month-end · Nifty 500 ${pct(b.maxdd_daily)} (daily closes)`, '--rose'],
     ['Ex-Ante Sharpe', num(M.exante_now), `Nifty 500 ${num(b.exante_now)} · realised ${num(M.sharpe)}`, '--cyan'],
     ['Sortino', num(M.sortino), `Nifty 500 ${num(b.sortino)}`, '--cyan'],
     ['Calmar', num(M.calmar), `Nifty 500 ${num(b.calmar)}`, '--violet'],
@@ -216,13 +216,13 @@ function metricsTables() {
   const rows = [['CAGR', 'cagr', pct], ['Total return', 'total', x => pct(x, 0)], ['Volatility (yearly)', 'vol', pct],
     [`Ex-ante Sharpe — now (${mlabel(last.month)} picks)`, 'exante_now', num], ['Ex-ante Sharpe — average at each pick', 'exante_avg', num],
     ['Realised Sharpe', 'sharpe', num],
-    ['Sortino', 'sortino', num], ['Max drawdown (month-end)', 'maxdd', pct], ['Max drawdown (daily closes, indices only)', 'maxdd_daily', pct], ['Calmar (CAGR ÷ max DD)', 'calmar', num], ['Max DD bottom', 'dd_trough', x => x ? mlabel(x) : '—'],
+    ['Sortino', 'sortino', num], ['Max drawdown', 'maxdd', pct], ['Calmar (CAGR ÷ max DD)', 'calmar', num], ['Max DD bottom', 'dd_trough', x => x ? mlabel(x) : '—'],
     ['Months to recover', 'dd_recovery_months', x => x ?? 'not yet'], ['Positive months', 'win', x => pct(x, 0)], ['Avg up month', 'avg_gain', x => sp(x, 2)],
     ['Avg down month', 'avg_loss', x => sp(x, 2)], ['Best month', 'best', x => sp(x, 1)], ['Worst month', 'worst', x => sp(x, 1)],
     ['Beta vs Nifty 500', 'beta', num], ['Correlation vs Nifty 500', 'corr', num], ['CAGR minus Nifty 500', 'alpha', x => sp(x, 1)],
     ['Months beating Nifty 500', 'beat_months', x => pct(x, 0)]];
   $('t-metrics').innerHTML = `<tr><th>Metric</th>${cols.map(c => `<th class="n">${c}${c === 'BSE 500' ? ' (price)' : c === 'Strategy' ? '' : ' TRI'}</th>`).join('')}</tr>` +
-    rows.map(([l, k, f]) => `<tr><td>${l}</td>${cols.map((c, i) => `<td class="n${i ? '' : ' pos'}" ${i ? '' : 'style="font-weight:700"'}>${f(ms[c][k])}</td>`).join('')}</tr>`).join('');
+    rows.map(([l, k, f]) => `<tr><td>${l}</td>${cols.map((c, i) => `<td class="n${i ? '' : ' pos'}" ${i ? '' : 'style="font-weight:700"'}>${f(k === 'maxdd' && i ? ms[c].maxdd_daily : ms[c][k])}</td>`).join('')}</tr>`).join('');
   const ys = Object.keys(D.yearly.Strategy);
   $('t-yearly').innerHTML = `<tr><th>Year</th>${cols.map(c => `<th class="n">${c}</th>`).join('')}<th class="n">Strategy − N500</th></tr>` +
     ys.map(y => { const ex = D.yearly.Strategy[y] - D.yearly['Nifty 500'][y];
@@ -346,13 +346,13 @@ function compare() {
   const X = A.map(([k]) => window.DS[k]), mt = X.map(x => x.metrics.Strategy).concat([window.DS.top3.metrics['Nifty 500']]);
   $('cmp-span').textContent = window.DS.top3.period;
   const best = (vals, hi) => { const f = vals.filter(v => v != null); return f.length ? (hi ? Math.max(...f) : Math.min(...f)) : null; };
-  const rows = [['CAGR', 'cagr', pct, 1], ['Max drawdown (month-end)', 'maxdd', pct, 1], ['Realised Sharpe', 'sharpe', num, 1], ['Sortino', 'sortino', num, 1],
+  const rows = [['CAGR', 'cagr', pct, 1], ['Max drawdown', 'maxdd', pct, 1], ['Realised Sharpe', 'sharpe', num, 1], ['Sortino', 'sortino', num, 1],
     ['Calmar', 'calmar', num, 1], ['Volatility', 'vol', pct, 0], ['Positive months', 'win', x => pct(x, 0), 1], ['Months beating Nifty 500', 'beat_months', x => pct(x, 0), 1],
     ['Best month', 'best', x => sp(x, 1), 1], ['Worst month', 'worst', x => sp(x, 1), 1]];
   const head = `<tr><th>Metric</th>${A.map(([, l]) => `<th class="n">${l}</th>`).join('')}<th class="n">Nifty 500 TRI</th></tr>`;
   const body = rows.map(([l, k, f, hi]) => { const v = mt.slice(0, A.length).map(m => m[k]), bv = best(v, hi);
-    return `<tr><td>${l}</td>${mt.map((m, i) => `<td class="n${i < A.length && m[k] === bv ? ' best' : ''}">${f(m[k])}</td>`).join('')}</tr>`; }).join('');
-  const extra = [['Max drawdown (daily closes, indices only)', X.map(() => '—'), pct(window.DS.top3.metrics['Nifty 500'].maxdd_daily)], ['Stocks changed / month', X.map(x => num(x.churn.avg_changes, 1)), '—'], ['Cost / year', X.map(x => pct(x.churn.cost_per_year)), '—'],
+    return `<tr><td>${l}</td>${mt.map((m, i) => `<td class="n${i < A.length && m[k] === bv ? ' best' : ''}">${f(k === 'maxdd' && i === A.length ? m.maxdd_daily : m[k])}</td>`).join('')}</tr>`; }).join('');
+  const extra = [['Stocks changed / month', X.map(x => num(x.churn.avg_changes, 1)), '—'], ['Cost / year', X.map(x => pct(x.churn.cost_per_year)), '—'],
     ['Live: since buy (after cost)', X.map(x => x.current.buy_day ? `<span class="${cls(x.current.since_buy_net)}">${sp(x.current.since_buy_net, 2)}</span>` : '—'),
       X[0].current.bench_since_buy ? sp(X[0].current.bench_since_buy['Nifty 500'], 2) : '—'],
     ['Live: holdings', X.map(x => x.current.holdings.length + ' stocks'), '—']];
@@ -385,7 +385,7 @@ function method() {
     <h4>5 · Benchmarks</h4><p>Nifty 50 and Nifty 500 total return indices (dividends included), BSE 500 price index.</p>`;
   $('caveats').innerHTML = `<div class="card-h"><h3>Read Before Using</h3></div>
     <ul><li><b>Backtest, not real trading.</b> The results show what the rules would have done, after cost.</li>
-      <li><b>Two drawdown measures.</b> Strategy max drawdown is on month-end values (the model trades monthly). For the indices we also show the fall on daily closes, which is deeper: Nifty 500 TRI ${pct(D.metrics['Nifty 500'].maxdd)} month-end vs ${pct(D.metrics['Nifty 500'].maxdd_daily)} daily (${D.metrics['Nifty 500'].dd_daily_peak} → ${D.metrics['Nifty 500'].dd_daily_trough}).</li>
+      <li><b>Max drawdown.</b> For the strategy it is on month-end values (it trades once a month). For the indices it is on daily closes, so it includes falls inside a month (Nifty 500 TRI: ${pct(D.metrics['Nifty 500'].maxdd_daily)}, ${D.metrics['Nifty 500'].dd_daily_peak} → ${D.metrics['Nifty 500'].dd_daily_trough}).</li>
       <li><b>Survivorship bias.</b> The price data covers companies listed today; delisted failures are missing. This probably adds about 2–2.5% a year to the results.</li>
       <li><b>Settings chosen with hindsight.</b> Top ${D.rules.n}, the top-20 buffer and the factors were picked after testing on this same history. Expect live results to be lower.</li>
       <li><b>Ex-ante Sharpe is optimistic.</b> At the pick date the ${D.rules.n} stocks look much better than they turn out (see Risk &amp; Reward).</li>
